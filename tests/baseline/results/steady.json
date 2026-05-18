@@ -1,0 +1,15 @@
+{
+  "workload": "steady",
+  "n_sessions": 4,
+  "interval_seconds": 2.0,
+  "warmup_seconds": 15,
+  "window_seconds": 90,
+  "samples": 50,
+  "container": "hermes-webui-hermes-webui-1",
+  "mem_rss_bytes_mean": 51562885.42,
+  "mem_rss_bytes_p95": 52271513,
+  "mem_per_session_bytes": 12890721.355,
+  "cpu_pct_mean": 2.8952,
+  "cpu_per_session_pct": 0.7238,
+  "source": "docker stats (host)"
+}

@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "commit_sha": "a27f8c8c2404f82bc3211c49c527b48d53964eb0",
+  "captured_at_utc": "2026-05-18T10:42:20.387999+00:00",
+  "topology": {
+    "compose_file": "docker-compose.yml",
+    "override_file": "tests/baseline/docker/compose.baseline.override.yml",
+    "containers": 1
+  },
+  "environment": {
+    "kernel": "6.8.0-106-generic",
+    "docker_version": "Docker version 29.4.3, build 055a478",
+    "host_cpu_count": 20
+  },
+  "mock": {
+    "module": "tests.baseline.mock_adapter:MockAIAgent",
+    "token_count": 64,
+    "first_token_delay_ms": 5.0,
+    "inter_token_delay_ms": 8.0
+  },
+  "scope_caveat": "WebUI HTTP+SSE+queue overhead, no-tool path. Tool routing, approval injection, journaling, and real agent throughput are out of scope.",
+  "results": {
+    "ttfb": {
+      "workload": "ttfb",
+      "turns": 80,
+      "warmup": 20,
+      "samples_collected": 9,
+      "samples_failed": 69,
+      "p50_ms": 6.796646,
+      "p95_ms": 11.089426,
+      "p99_ms": 11.089426,
+      "mean_ms": 7.16272,
+      "first_5_failures": [
+        {
+          "turn": 1,
+          "error": "TimeoutError('timed out')"
+        },
+        {
+          "turn": 2,
+          "error": "TimeoutError('timed out')"
+        },
+        {
+          "turn": 3,
+          "error": "TimeoutError('timed out')"
+        },
+        {
+          "turn": 4,
+          "error": "TimeoutError('timed out')"
+        },
+        {
+          "turn": 5,
+          "error": "TimeoutError('timed out')"
+        }
+      ]
+    },
+    "ceiling_195": {
+      "workload": "ceiling",
+      "ramp": [
+        1,
+        2,
+        4,
+        8,
+        16
+      ],
+      "hold_seconds": 30,
+      "tolerance": 0,
+      "last_clean_n": 1,
+      "first_dirty_n": 2,
+      "per_step": [
+        {
+          "n": 1,
+          "hold_seconds": 30,
+          "turns": 4,
+          "symptoms": 0,
+          "examples": []
+        },
+        {
+          "n": 2,
+          "hold_seconds": 30,
+          "turns": 4,
+          "symptoms": 2,
+          "examples": [
+            {
+              "session_id": "6d1ca2fc7fb4",
+              "expected": {
+                "TERMINAL_CWD": "/workspace",
+                "HERMES_SESSION_KEY": "6d1ca2fc7fb4",
+                "HERMES_HOME": "/home/hermeswebui/.hermes"
+              },
+              "observed": {
+                "baseline_env_echo": true,
+                "task_id": "6d1ca2fc7fb4",
+                "TERMINAL_CWD": "/workspace",
+                "HERMES_SESSION_KEY": "a80b3de5fb57",
+                "HERMES_HOME": "/home/hermeswebui/.hermes",
+                "HERMES_SESSION_ID": "a80b3de5fb57"
+              }
+            },
+            {
+              "session_id": "da033ac2a37c",
+              "expected": {
+                "TERMINAL_CWD": "/workspace",
+                "HERMES_SESSION_KEY": "da033ac2a37c",
+                "HERMES_HOME": "/home/hermeswebui/.hermes"
+              },
+              "observed": {
+                "baseline_env_echo": true,
+                "task_id": "da033ac2a37c",
+                "TERMINAL_CWD": "/workspace",
+                "HERMES_SESSION_KEY": "6fa8cf81fa72",
+                "HERMES_HOME": "/home/hermeswebui/.hermes",
+                "HERMES_SESSION_ID": "6fa8cf81fa72"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "steady_state": {
+      "workload": "steady",
+      "n_sessions": 4,
+      "interval_seconds": 2.0,
+      "warmup_seconds": 15,
+      "window_seconds": 90,
+      "samples": 50,
+      "container": "hermes-webui-hermes-webui-1",
+      "mem_rss_bytes_mean": 51562885.42,
+      "mem_rss_bytes_p95": 52271513,
+      "mem_per_session_bytes": 12890721.355,
+      "cpu_pct_mean": 2.8952,
+      "cpu_per_session_pct": 0.7238,
+      "source": "docker stats (host)"
+    }
+  }
+}

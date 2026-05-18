@@ -1,0 +1,63 @@
+{
+  "workload": "ceiling",
+  "ramp": [
+    1,
+    2,
+    4,
+    8,
+    16
+  ],
+  "hold_seconds": 30,
+  "tolerance": 0,
+  "last_clean_n": 1,
+  "first_dirty_n": 2,
+  "per_step": [
+    {
+      "n": 1,
+      "hold_seconds": 30,
+      "turns": 4,
+      "symptoms": 0,
+      "examples": []
+    },
+    {
+      "n": 2,
+      "hold_seconds": 30,
+      "turns": 4,
+      "symptoms": 2,
+      "examples": [
+        {
+          "session_id": "6d1ca2fc7fb4",
+          "expected": {
+            "TERMINAL_CWD": "/workspace",
+            "HERMES_SESSION_KEY": "6d1ca2fc7fb4",
+            "HERMES_HOME": "/home/hermeswebui/.hermes"
+          },
+          "observed": {
+            "baseline_env_echo": true,
+            "task_id": "6d1ca2fc7fb4",
+            "TERMINAL_CWD": "/workspace",
+            "HERMES_SESSION_KEY": "a80b3de5fb57",
+            "HERMES_HOME": "/home/hermeswebui/.hermes",
+            "HERMES_SESSION_ID": "a80b3de5fb57"
+          }
+        },
+        {
+          "session_id": "da033ac2a37c",
+          "expected": {
+            "TERMINAL_CWD": "/workspace",
+            "HERMES_SESSION_KEY": "da033ac2a37c",
+            "HERMES_HOME": "/home/hermeswebui/.hermes"
+          },
+          "observed": {
+            "baseline_env_echo": true,
+            "task_id": "da033ac2a37c",
+            "TERMINAL_CWD": "/workspace",
+            "HERMES_SESSION_KEY": "6fa8cf81fa72",
+            "HERMES_HOME": "/home/hermeswebui/.hermes",
+            "HERMES_SESSION_ID": "6fa8cf81fa72"
+          }
+        }
+      ]
+    }
+  ]
+}

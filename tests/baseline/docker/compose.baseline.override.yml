@@ -1,0 +1,17 @@
+# Baseline measurement overlay for docker-compose.yml.
+#
+# Usage:
+#   docker compose -f docker-compose.yml \
+#     -f tests/baseline/docker/compose.baseline.override.yml up -d --build
+
+services:
+  hermes-webui:
+    environment:
+      - PYTHONPATH=/apptoo/tests/baseline/bootstrap
+      - HERMES_BASELINE_TOKEN_COUNT=64
+      - HERMES_BASELINE_FIRST_TOKEN_MS=5
+      - HERMES_BASELINE_INTER_TOKEN_MS=8
+      - HERMES_BASELINE_PAYLOAD_TOKEN=tok
+      - HERMES_WEBUI_PASSWORD=
+    volumes:
+      - ./tests/baseline:/apptoo/tests/baseline:rw

@@ -1,0 +1,33 @@
+{
+  "workload": "ttfb",
+  "turns": 80,
+  "warmup": 20,
+  "samples_collected": 9,
+  "samples_failed": 69,
+  "p50_ms": 6.796646,
+  "p95_ms": 11.089426,
+  "p99_ms": 11.089426,
+  "mean_ms": 7.16272,
+  "first_5_failures": [
+    {
+      "turn": 1,
+      "error": "TimeoutError('timed out')"
+    },
+    {
+      "turn": 2,
+      "error": "TimeoutError('timed out')"
+    },
+    {
+      "turn": 3,
+      "error": "TimeoutError('timed out')"
+    },
+    {
+      "turn": 4,
+      "error": "TimeoutError('timed out')"
+    },
+    {
+      "turn": 5,
+      "error": "TimeoutError('timed out')"
+    }
+  ]
+}
