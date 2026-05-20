@@ -17,6 +17,7 @@ import logging
 import os
 import queue
 import re
+import stat
 import sys
 import threading
 import time
@@ -418,13 +419,95 @@ def _workspace_candidates(raw: str | Path | None = None) -> list[Path]:
     return candidates
 
 
+def _path_is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _mode_allows_access(path: Path, access_mode: int) -> bool:
+    try:
+        st = path.stat()
+    except OSError:
+        return False
+    euid = os.geteuid() if hasattr(os, "geteuid") else None
+    if euid == 0:
+        root_bit_map = {
+            os.R_OK: stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH,
+            os.W_OK: stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH,
+            os.X_OK: stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH,
+        }
+        return all(
+            not (access_mode & flag) or bool(st.st_mode & bits)
+            for flag, bits in root_bit_map.items()
+        )
+    groups = set(os.getgroups()) if hasattr(os, "getgroups") else set()
+    if euid is not None and st.st_uid == euid:
+        bit_map = {
+            os.R_OK: stat.S_IRUSR,
+            os.W_OK: stat.S_IWUSR,
+            os.X_OK: stat.S_IXUSR,
+        }
+    elif st.st_gid in groups or (hasattr(os, "getegid") and st.st_gid == os.getegid()):
+        bit_map = {
+            os.R_OK: stat.S_IRGRP,
+            os.W_OK: stat.S_IWGRP,
+            os.X_OK: stat.S_IXGRP,
+        }
+    else:
+        bit_map = {
+            os.R_OK: stat.S_IROTH,
+            os.W_OK: stat.S_IWOTH,
+            os.X_OK: stat.S_IXOTH,
+        }
+    return all(
+        not (access_mode & flag) or bool(st.st_mode & bit)
+        for flag, bit in bit_map.items()
+    )
+
+
+def _path_has_mode_access(path: Path, access_mode: int) -> bool:
+    path = Path(path)
+    current = path.parent if not path.is_dir() else path
+    ancestors = []
+    while True:
+        ancestors.append(current)
+        if current.parent == current:
+            break
+        current = current.parent
+    for parent in ancestors:
+        if parent.exists() and not _mode_allows_access(parent, os.X_OK):
+            return False
+    return _mode_allows_access(path, access_mode)
+
+
+def _root_safe_can_create(path: Path) -> bool:
+    parent = path.parent
+    while not parent.exists() and parent.parent != parent:
+        parent = parent.parent
+    if not _mode_allows_access(parent, os.W_OK | os.X_OK):
+        return False
+    if not hasattr(os, "geteuid") or os.geteuid() != 0:
+        return True
+    if _path_is_relative_to(path, HOME) or _path_is_relative_to(path, STATE_DIR):
+        return True
+    try:
+        return bool(parent.stat().st_mode & stat.S_IWOTH)
+    except OSError:
+        return False
+
+
 
 def _ensure_workspace_dir(path: Path) -> bool:
     """Best-effort check that a workspace directory exists and is writable."""
     try:
         path = path.expanduser().resolve()
+        if not path.exists() and not _root_safe_can_create(path):
+            return False
         path.mkdir(parents=True, exist_ok=True)
-        return path.is_dir() and os.access(path, os.R_OK | os.W_OK | os.X_OK)
+        return path.is_dir() and _path_has_mode_access(path, os.R_OK | os.W_OK | os.X_OK)
     except Exception:
         return False
 
@@ -467,7 +550,7 @@ def print_startup_config() -> None:
 
     lines = [
         "",
-        "  Hermes Web UI -- startup config",
+        "  ACGS Legalguard Web UI -- startup config",
         "  --------------------------------",
         f"  repo root   : {REPO_ROOT}",
         f"  agent dir   : {_AGENT_DIR if _AGENT_DIR else 'NOT FOUND'}  {ok if _AGENT_DIR else err}",
@@ -4138,7 +4221,7 @@ _SETTINGS_DEFAULTS = {
     "session_endless_scroll": False,  # auto-load older transcript pages while scrolling upward
     "language": "en",  # UI locale code; must match a key in static/i18n.js LOCALES
     "bot_name": os.getenv(
-        "HERMES_WEBUI_BOT_NAME", "Hermes"
+        "HERMES_WEBUI_BOT_NAME", "ACGS Legalguard"
     ),  # display name for the assistant
     "sound_enabled": False,  # play notification sound when assistant finishes
     "rtl": False,  # right-to-left chat layout (chat messages + composer only)
@@ -4173,6 +4256,22 @@ _SETTINGS_LEGACY_THEME_MAP = {
     "nord": ("dark", "slate"),
     "oled": ("dark", "default"),
 }
+
+_DEFAULT_BOT_NAME = "ACGS Legalguard"
+_LEGACY_BOT_NAMES = {
+    "hermes",
+    "hermes web ui",
+    "hermes webui",
+    "acgs legalguard",
+}
+
+
+def _normalize_bot_name(value) -> str:
+    raw = str(value or "").strip()
+    collapsed = re.sub(r"\s+", " ", raw)
+    if not collapsed or collapsed.lower() in _LEGACY_BOT_NAMES:
+        return _DEFAULT_BOT_NAME
+    return collapsed
 
 
 def _normalize_appearance(theme, skin) -> tuple[str, str]:
@@ -4225,6 +4324,10 @@ def load_settings() -> dict:
         logger.debug("Cannot stat settings file %s (inaccessible?)", SETTINGS_FILE)
         settings_exists = False
     if settings_exists:
+        if not _path_has_mode_access(SETTINGS_FILE, os.R_OK):
+            logger.debug("Settings file %s is not readable by mode bits", SETTINGS_FILE)
+            settings_exists = False
+    if settings_exists:
         try:
             stored = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
             if isinstance(stored, dict):
@@ -4241,6 +4344,7 @@ def load_settings() -> dict:
         stored.get("theme") if isinstance(stored, dict) else settings.get("theme"),
         stored.get("skin") if isinstance(stored, dict) else settings.get("skin"),
     )
+    settings["bot_name"] = _normalize_bot_name(settings.get("bot_name"))
     settings["default_model"] = get_effective_default_model()
     return settings
 
@@ -4322,6 +4426,8 @@ def save_settings(settings: dict) -> dict:
             # Coerce bool keys
             if k in _SETTINGS_BOOL_KEYS:
                 v = bool(v)
+            if k == "bot_name":
+                v = _normalize_bot_name(v)
             current[k] = v
     theme_value = pending_theme
     skin_value = pending_skin

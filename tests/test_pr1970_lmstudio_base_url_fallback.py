@@ -210,7 +210,10 @@ providers:
         assert "lmstudio" in groups, (
             f"lmstudio group missing when hermes_cli unavailable; groups={list(groups)}"
         )
-        model_ids = {m["id"] for m in groups["lmstudio"]["models"]}
+        model_ids = {
+            m["id"].rsplit(":", 1)[-1] if m["id"].startswith("@") else m["id"]
+            for m in groups["lmstudio"]["models"]
+        }
         assert "qwen3.6-35b-a3b@q6_k" in model_ids
         assert "another-model" in model_ids
     finally:

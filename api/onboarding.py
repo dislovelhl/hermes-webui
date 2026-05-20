@@ -104,6 +104,18 @@ _SUPPORTED_PROVIDER_SETUPS = {
         "models": [],
         "category": "self_hosted",
     },
+    "legalguard": {
+        "label": "LegalGuard (ACGS local)",
+        "env_var": "LEGALGUARD_API_KEY",
+        "default_model": "ACGS Legalguard",
+        "default_base_url": "http://127.0.0.1:30000/v1",
+        "requires_base_url": True,
+        # serve_legalguard_openai.py does not validate API keys — the wizard
+        # accepts an empty api_key for this provider.  See setup_legalguard_provider.sh.
+        "key_optional": True,
+        "models": [],
+        "category": "self_hosted",
+    },
     "custom": {
         "label": "Custom OpenAI-compatible",
         "env_var": "OPENAI_API_KEY",

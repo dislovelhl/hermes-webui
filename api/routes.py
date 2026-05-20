@@ -132,7 +132,9 @@ def _skill_path_within(base_dir: Path, candidate: Path) -> bool:
         return False
 
 
-def _skill_category_from_path(skill_md: Path, skills_dirs: list[Path]) -> str | None:
+def _skill_category_from_path(
+    skill_md: Path, skills_dirs: list[Path], frontmatter: dict | None = None
+) -> str | None:
     for skills_dir in skills_dirs:
         try:
             rel_path = skill_md.relative_to(skills_dir)
@@ -141,8 +143,43 @@ def _skill_category_from_path(skill_md: Path, skills_dirs: list[Path]) -> str | 
         parts = rel_path.parts
         if len(parts) >= 3:
             return parts[0]
-        return None
+        break
+
+    if isinstance(frontmatter, dict):
+        category = str(frontmatter.get("category") or "").strip()
+        if category:
+            return category[:64]
+        metadata = frontmatter.get("metadata")
+        if isinstance(metadata, dict):
+            practice_area = str(metadata.get("practice_area") or "").strip()
+            if practice_area:
+                return practice_area[:64]
+            jurisdiction = str(metadata.get("jurisdiction") or "").strip()
+            if jurisdiction:
+                return jurisdiction[:64]
     return None
+
+
+def _skill_source_payload(scan_dir: Path, local_skills_dir: Path) -> dict:
+    try:
+        if scan_dir.resolve() == local_skills_dir.resolve():
+            return {"type": "local", "label": "Local skills", "external": False}
+    except OSError:
+        pass
+
+    label = scan_dir.name.replace("-", " ").replace("_", " ").strip().title()
+    manifest = scan_dir.parent / "manifest.json"
+    if manifest.exists():
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            bundle = str(data.get("bundle") or "").strip()
+            if bundle == "ca_legal_agent_skills":
+                label = "Canadian Legal Skills"
+            elif bundle:
+                label = bundle.replace("-", " ").replace("_", " ").title()
+        except Exception:
+            logger.debug("Failed to read skill bundle manifest %s", manifest, exc_info=True)
+    return {"type": "external", "label": label or "External skills", "external": True}
 
 
 def _active_skill_search_dirs(skills_dir: Path) -> list[Path]:
@@ -216,6 +253,7 @@ def _skills_list_from_dir(skills_dir: Path, category: str | None = None) -> dict
     search_dirs = _active_skill_search_dirs(skills_dir)
 
     for scan_dir in search_dirs:
+        source = _skill_source_payload(scan_dir, skills_dir)
         for skill_md in iter_skill_index_files(scan_dir, "SKILL.md"):
             if any(part in _EXCLUDED_SKILL_DIRS for part in skill_md.parts):
                 continue
@@ -237,12 +275,21 @@ def _skills_list_from_dir(skills_dir: Path, category: str | None = None) -> dict
                             break
                 if len(description) > MAX_DESCRIPTION_LENGTH:
                     description = description[: MAX_DESCRIPTION_LENGTH - 3] + "..."
+                metadata = frontmatter.get("metadata") if isinstance(frontmatter, dict) else {}
+                metadata = metadata if isinstance(metadata, dict) else {}
                 seen_names.add(name)
                 all_skills.append(
                     {
                         "name": name,
+                        "title": metadata.get("title") or frontmatter.get("title") or name,
                         "description": description,
-                        "category": _skill_category_from_path(skill_md, search_dirs),
+                        "category": _skill_category_from_path(skill_md, search_dirs, frontmatter),
+                        "source": source["type"],
+                        "source_label": source["label"],
+                        "external": source["external"],
+                        "practice_area": metadata.get("practice_area"),
+                        "jurisdiction": metadata.get("jurisdiction"),
+                        "confidence": metadata.get("confidence"),
                     }
                 )
             except (UnicodeDecodeError, PermissionError) as e:
@@ -931,6 +978,7 @@ from api.config import (
     set_reasoning_effort,
     create_stream_channel,
     get_webui_session_save_mode,
+    _normalize_bot_name,
     STREAM_GOAL_RELATED,
     PENDING_GOAL_CONTINUATION,
 )
@@ -962,6 +1010,118 @@ def _kanban_unknown_endpoint(handler, parsed, method: str) -> bool:
         ),
         status=404,
     ) or True
+
+
+_RESTRICTED_USER_ENV_VARS = (
+    "HERMES_WEBUI_RESTRICT_USER_ACCESS",
+    "HERMES_WEBUI_RESTRICT_USERS",
+    "HERMES_WEBUI_PUBLIC_MODE",
+)
+
+_RESTRICTED_USER_POST_PATHS = {
+    "/api/admin/reload",
+    "/api/approval/respond",
+    "/api/background",
+    "/api/btw",
+    "/api/commands/exec",
+    "/api/crons/create",
+    "/api/crons/delete",
+    "/api/crons/pause",
+    "/api/crons/resume",
+    "/api/crons/run",
+    "/api/crons/update",
+    "/api/dashboard/config",
+    "/api/default-model",
+    "/api/file/create",
+    "/api/file/create-dir",
+    "/api/file/delete",
+    "/api/file/path",
+    "/api/file/rename",
+    "/api/file/reveal",
+    "/api/file/save",
+    "/api/goal",
+    "/api/memory/write",
+    "/api/onboarding/complete",
+    "/api/onboarding/oauth/cancel",
+    "/api/onboarding/oauth/start",
+    "/api/onboarding/probe",
+    "/api/onboarding/setup",
+    "/api/profile/create",
+    "/api/profile/delete",
+    "/api/profile/switch",
+    "/api/projects/create",
+    "/api/projects/delete",
+    "/api/projects/rename",
+    "/api/providers",
+    "/api/providers/delete",
+    "/api/reasoning",
+    "/api/rollback/restore",
+    "/api/session/archive",
+    "/api/session/branch",
+    "/api/session/clear",
+    "/api/session/compress",
+    "/api/session/compress/start",
+    "/api/session/delete",
+    "/api/session/draft",
+    "/api/session/duplicate",
+    "/api/session/import",
+    "/api/session/import_cli",
+    "/api/session/move",
+    "/api/session/pin",
+    "/api/session/recovery/repair-safe",
+    "/api/session/rename",
+    "/api/session/retry",
+    "/api/session/toolsets",
+    "/api/session/truncate",
+    "/api/session/undo",
+    "/api/session/update",
+    "/api/session/worktree/remove",
+    "/api/session/yolo",
+    "/api/settings",
+    "/api/skills/delete",
+    "/api/skills/save",
+    "/api/terminal/close",
+    "/api/terminal/input",
+    "/api/terminal/resize",
+    "/api/terminal/start",
+    "/api/updates/apply",
+    "/api/updates/force",
+    "/api/updates/summary",
+    "/api/workspaces/add",
+    "/api/workspaces/remove",
+    "/api/workspaces/rename",
+    "/api/workspaces/reorder",
+}
+
+_RESTRICTED_USER_POST_PREFIXES = (
+    "/api/kanban/",
+)
+
+
+def _restricted_user_access_enabled() -> bool:
+    return any(
+        os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+        for name in _RESTRICTED_USER_ENV_VARS
+    )
+
+
+def _restricted_user_post_path(path: str) -> bool:
+    return path in _RESTRICTED_USER_POST_PATHS or any(
+        path.startswith(prefix) for prefix in _RESTRICTED_USER_POST_PREFIXES
+    )
+
+
+def _reject_restricted_user_post(handler, path: str) -> bool:
+    if not _restricted_user_access_enabled() or not _restricted_user_post_path(path):
+        return False
+    return bool(
+        bad(
+            handler,
+            "Configuration and modification actions are disabled for users.",
+            status=403,
+        )
+        or True
+    )
 
 
 def _clear_stale_stream_state(session) -> bool:
@@ -3339,7 +3499,7 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/login":
         _settings = load_settings()
-        _bn = _html.escape(_settings.get("bot_name") or "Hermes")
+        _bn = _html.escape(_normalize_bot_name(_settings.get("bot_name")))
         _lang = _settings.get("language", "en")
         _login_strings = _LOGIN_LOCALE[
             _resolve_login_locale_key(_lang)
@@ -3493,6 +3653,10 @@ def handle_get(handler, parsed) -> bool:
         settings = load_settings()
         # Never expose the stored password hash to clients
         settings.pop("password_hash", None)
+        restricted_user_access = _restricted_user_access_enabled()
+        settings["restricted_user_access"] = restricted_user_access
+        settings["configuration_access"] = not restricted_user_access
+        settings["modification_access"] = not restricted_user_access
         # Surface env-var precedence so the UI can disable the password field
         # instead of silently no-oping the save (#1560). The setting takes
         # precedence in api.auth.get_password_hash(), but until now the UI
@@ -4346,6 +4510,11 @@ def handle_post(handler, parsed) -> bool:
         finally:
             if diag:
                 diag.finish()
+
+    if _reject_restricted_user_post(handler, parsed.path):
+        if diag:
+            diag.finish()
+        return True
 
     if parsed.path == "/api/upload":
         return handle_upload(handler)
@@ -5275,7 +5444,7 @@ def handle_post(handler, parsed) -> bool:
         )
 
         if "bot_name" in body:
-            body["bot_name"] = (str(body["bot_name"]) or "").strip() or "Hermes"
+            body["bot_name"] = _normalize_bot_name(body["bot_name"])
 
         auth_enabled_before = is_auth_enabled()
         current_cookie = parse_cookie(handler)

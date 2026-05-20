@@ -168,6 +168,10 @@ function showPreview(mode){
 function updateEditBtn(){
   const btn=$('btnEditFile');
   if(!btn)return;
+  if(typeof isRestrictedUserAccess==='function'&&isRestrictedUserAccess()){
+    btn.style.display='none';
+    return;
+  }
   const editable = _previewCurrentMode==='code'||_previewCurrentMode==='md';
   btn.style.display = editable?'':'none';
   const editing = $('previewEditArea').style.display!=='none';
@@ -178,6 +182,10 @@ function updateEditBtn(){
 }
 
 async function toggleEditMode(){
+  if(typeof isRestrictedUserAccess==='function'&&isRestrictedUserAccess()){
+    showToast('File edits are disabled for users');
+    return;
+  }
   const editing = $('previewEditArea').style.display!=='none';
   if(editing){
     // Save

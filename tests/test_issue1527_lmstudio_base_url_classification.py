@@ -100,6 +100,14 @@ def _groups_by_id() -> dict[str, dict]:
     }
 
 
+def _bare_model_ids(group: dict) -> set[str]:
+    ids = set()
+    for model in group["models"]:
+        mid = model["id"]
+        ids.add(mid.rsplit(":", 1)[-1] if mid.startswith("@") else mid)
+    return ids
+
+
 @pytest.mark.parametrize(
     ("base_url", "resolved_ip"),
     [
@@ -136,7 +144,7 @@ providers:
     groups = _groups_by_id()
     assert "custom" not in groups
     assert "lmstudio" in groups
-    model_ids = {model["id"] for model in groups["lmstudio"]["models"]}
+    model_ids = _bare_model_ids(groups["lmstudio"])
     assert {"qwen3.6-35b-a3b@q6_k", "second-lmstudio-model"} <= model_ids
 
 
@@ -159,7 +167,7 @@ providers:
     groups = _groups_by_id()
     assert "ollama" not in groups
     assert "custom" in groups
-    model_ids = {model["id"] for model in groups["custom"]["models"]}
+    model_ids = _bare_model_ids(groups["custom"])
     assert {"custom-model", "custom-extra"} <= model_ids
 
 

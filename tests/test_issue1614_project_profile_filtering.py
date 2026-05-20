@@ -230,7 +230,7 @@ def test_profile_field_on_project_dict_default_create(monkeypatch):
     src = (Path(__file__).parent.parent / 'api' / 'routes.py').read_text(encoding='utf-8')
 
     # The create handler must now include get_active_profile_name() for the new dict
-    create_idx = src.find('"/api/projects/create"')
+    create_idx = src.find('if parsed.path == "/api/projects/create"')
     assert create_idx > 0
     next_handler_idx = src.find('"/api/projects/rename"', create_idx)
     create_block = src[create_idx:next_handler_idx]
@@ -244,7 +244,7 @@ def test_project_rename_rejects_cross_profile():
     from pathlib import Path
     src = (Path(__file__).parent.parent / 'api' / 'routes.py').read_text(encoding='utf-8')
 
-    rename_idx = src.find('"/api/projects/rename"')
+    rename_idx = src.find('if parsed.path == "/api/projects/rename"')
     assert rename_idx > 0
     next_idx = src.find('"/api/projects/delete"', rename_idx)
     rename_block = src[rename_idx:next_idx]
@@ -257,7 +257,7 @@ def test_project_delete_rejects_cross_profile():
     from pathlib import Path
     src = (Path(__file__).parent.parent / 'api' / 'routes.py').read_text(encoding='utf-8')
 
-    delete_idx = src.find('"/api/projects/delete"')
+    delete_idx = src.find('if parsed.path == "/api/projects/delete"')
     assert delete_idx > 0
     delete_block = src[delete_idx:delete_idx + 1500]
     assert '_profiles_match(proj.get("profile"), active_profile)' in delete_block, (
@@ -270,7 +270,7 @@ def test_session_move_rejects_cross_profile_project():
     from pathlib import Path
     src = (Path(__file__).parent.parent / 'api' / 'routes.py').read_text(encoding='utf-8')
 
-    move_idx = src.find('"/api/session/move"')
+    move_idx = src.find('if parsed.path == "/api/session/move"')
     assert move_idx > 0
     move_block = src[move_idx:move_idx + 2000]
     assert '_profiles_match(target.get("profile"), active_profile)' in move_block, (

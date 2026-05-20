@@ -27,6 +27,7 @@ class TestSessionPersistence(unittest.TestCase):
     """Sessions survive a simulated process restart (module reload)."""
 
     def setUp(self) -> None:
+        _TEST_STATE.mkdir(parents=True, exist_ok=True)
         auth._sessions.clear()
         sessions_file = _TEST_STATE / '.sessions.json'
         if sessions_file.exists():

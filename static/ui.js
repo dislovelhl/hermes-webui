@@ -11,6 +11,34 @@ const MAX_UPLOAD_MB=Math.round(MAX_UPLOAD_BYTES/1024/1024);
 // single-threaded so only one done event fires at a time in practice.
 let _queueDrainSid=null;
 const $=id=>document.getElementById(id);
+function isRestrictedUserAccess(){
+  return window._restrictedUserAccess===true || document.documentElement.dataset.userAccess==='restricted';
+}
+function applyRestrictedUserAccess(restricted){
+  const enabled=!!restricted;
+  window._restrictedUserAccess=enabled;
+  document.documentElement.dataset.userAccess=enabled?'restricted':'operator';
+  if(document.body) document.body.classList.toggle('restricted-user-access',enabled);
+  document.querySelectorAll('[data-panel="settings"],[data-panel="workspaces"],[data-panel="profiles"],[data-panel="tasks"],[data-panel="kanban"]').forEach(el=>{
+    if(enabled){
+      el.setAttribute('aria-hidden','true');
+      el.setAttribute('tabindex','-1');
+    }else{
+      el.removeAttribute('aria-hidden');
+      el.removeAttribute('tabindex');
+    }
+  });
+  if(enabled){
+    if(typeof closeModelDropdown==='function')try{closeModelDropdown();}catch(_){}
+    if(typeof closeReasoningDropdown==='function')try{closeReasoningDropdown();}catch(_){}
+    if(typeof closeWsDropdown==='function')try{closeWsDropdown();}catch(_){}
+    if(typeof closeProfileDropdown==='function')try{closeProfileDropdown();}catch(_){}
+    if(typeof closeToolsetsDropdown==='function')try{closeToolsetsDropdown();}catch(_){}
+    if(typeof hideApprovalCard==='function')try{hideApprovalCard(true);}catch(_){}
+    const mobileConfig=$('composerMobileConfigPanel');
+    if(mobileConfig)mobileConfig.classList.remove('open');
+  }
+}
 const OFFLINE_RECHECK_MS=2500;
 let _offlineVisible=false;
 let _offlineReason='browser';
@@ -4111,8 +4139,13 @@ async function refreshSession() {
     const pendingMsg=getPendingSessionMessage(data.session,S.messages);
     if(pendingMsg) S.messages.push(pendingMsg);
     S.activeStreamId=data.session.active_stream_id||null;
+    S.busy=!!S.activeStreamId;
 
     syncTopbar(); renderMessages();
+    if(S.activeStreamId&&typeof ensureActiveSessionStreamAttached==='function'){
+      if(typeof appendThinking==='function')appendThinking();
+      ensureActiveSessionStreamAttached({reason:'refresh'});
+    }
     showToast('Conversation refreshed');
   } catch(e) { setStatus('Refresh failed: ' + e.message); }
 }
@@ -6417,6 +6450,268 @@ async function regenerateResponse(btn) {
   } catch(e) { setStatus(t('regen_failed') + e.message); }
 }
 
+// ============================================================
+// LegalGuard Matter Workspace: normalized result + cockpit card
+// ============================================================
+
+let _legalGuardMatterSeq = 0;
+const _legalGuardMatters = new Map();
+let _legalGuardActiveMatterId = null;
+
+function _legalGuardEsc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function _legalGuardText(v, fallback = '') {
+  if (v === undefined || v === null) return fallback;
+  if (Array.isArray(v)) return v.filter(Boolean).map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join('; ') || fallback;
+  if (typeof v === 'object') return JSON.stringify(v, null, 2);
+  return String(v) || fallback;
+}
+
+function _legalGuardList(v, fallback = []) {
+  if (Array.isArray(v)) return v.map(x => _legalGuardText(x)).filter(Boolean);
+  if (typeof v === 'string' && v.trim()) return [v.trim()];
+  if (v && typeof v === 'object') return Object.entries(v).map(([k,val]) => `${k}: ${_legalGuardText(val)}`).filter(Boolean);
+  return fallback;
+}
+
+function _legalGuardRiskFrom(data) {
+  const raw = String(data.risk || data.risk_level || data.risk_badge || data.severity || '').toLowerCase();
+  if (/red|high|critical|blocked|prohibit/.test(raw)) return 'Red';
+  if (/green|low|safe|approved/.test(raw)) return 'Green';
+  if (/amber|yellow|medium|moderate|review/.test(raw)) return 'Amber';
+  if (data.can_send_externally === true && data.lawyer_review_required !== true) return 'Green';
+  if (data.can_send_externally === false || data.lawyer_review_required === true || data.review_state === 'requires_lawyer_review') return 'Amber';
+  return 'Amber';
+}
+
+function _legalGuardReviewStatus(data) {
+  const raw = data.review_status || data.review_state || data.approval_state;
+  if (raw) return String(raw).replace(/_/g, ' ');
+  if (data.lawyer_review_required === true) return 'Requires lawyer review';
+  if (data.lawyer_review_required === false) return 'AI review complete';
+  return 'Lawyer review pending';
+}
+
+function _legalGuardSourceStatus(data) {
+  const sources = _legalGuardList(data.sources || data.source_ids || data.citations || data.evidence);
+  if (data.evidence_status) return _legalGuardText(data.evidence_status);
+  if (sources.length) return `${sources.length} source${sources.length === 1 ? '' : 's'} linked`;
+  return 'Evidence receipt pending';
+}
+
+/**
+ * Try to parse raw message text as a LegalGuard structured JSON response.
+ * Returns parsed object only when it contains LegalGuard safety/review fields.
+ * @param {string} rawText
+ * @returns {object|null}
+ */
+function _legalGuardParseSafety(rawText) {
+  try {
+    let t = String(rawText || '').trim();
+    const fence = t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    if (fence) t = fence[1].trim();
+    if (!t.startsWith('{')) return null;
+    const d = JSON.parse(t);
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    if (
+      typeof d.can_send_externally === 'undefined' &&
+      typeof d.review_state === 'undefined' &&
+      typeof d.lawyer_review_required === 'undefined' &&
+      typeof d.risk === 'undefined' &&
+      typeof d.risk_level === 'undefined' &&
+      typeof d.legal_topic === 'undefined' &&
+      typeof d.matter_title === 'undefined'
+    ) return null;
+    return d;
+  } catch (e) { return null; }
+}
+
+/**
+ * Normalize raw LegalGuard provider JSON into the shared product result object
+ * used by both the transcript card and Matter Workspace cockpit.
+ * @param {object} data
+ * @returns {object}
+ */
+function _legalGuardNormalizeResult(data) {
+  const toolArgs = data && data.tool_call && data.tool_call.arguments && typeof data.tool_call.arguments === 'object'
+    ? data.tool_call.arguments
+    : {};
+  const title = _legalGuardText(
+    data.matter_title || data.title || data.detected_legal_topic || data.legal_topic || toolArgs.topic || toolArgs.query,
+    'LegalGuard Matter Review'
+  );
+  const sources = _legalGuardList(data.sources || data.source_ids || data.citations || data.evidence);
+  const missing = _legalGuardList(data.missing_information || data.open_questions);
+  const safeResponse = _legalGuardText(data.safe_response || data.summary || data.answer || data.analysis || data.purpose, 'Structured legal review is ready.');
+  return {
+    id: `lg-matter-${Date.now()}-${++_legalGuardMatterSeq}`,
+    title,
+    topic: _legalGuardText(data.detected_legal_topic || data.legal_topic || data.boundary || data.purpose, title),
+    risk: _legalGuardRiskFrom(data),
+    reviewStatus: _legalGuardReviewStatus(data),
+    keyFindings: _legalGuardList(data.key_findings || data.findings || data.summary_points, [safeResponse]).slice(0, 4),
+    sourceStatus: _legalGuardSourceStatus(data),
+    safetyReason: _legalGuardText(data.escalation_reason || data.safety_reason || data.boundary || data.review_reason || data.purpose, 'Legal output remains lawyer-reviewable before external use.'),
+    policyStatus: data.can_send_externally === true ? 'External sharing permitted after final review' : 'Internal use until approval',
+    approvalStatus: _legalGuardReviewStatus(data),
+    evidenceReceipt: sources.length ? 'Evidence receipt placeholder ready' : 'No evidence receipt generated yet',
+    replayExport: 'Replay / export placeholder',
+    sources: sources.length ? sources : ['Source register pending'],
+    timeline: _legalGuardList(data.timeline || data.events, ['Matter opened from LegalGuard chat output', 'AI analysis normalized for lawyer review']),
+    analysis: {
+      facts: _legalGuardList(data.facts || data.material_facts || toolArgs.facts, ['Facts require lawyer confirmation from source documents.']),
+      issues: _legalGuardList(data.issues || data.legal_issues || data.questions, [data.purpose || 'Determine the legal issue and review boundary.']),
+      applicableLaw: _legalGuardList(data.applicable_law || data.law || data.authorities, [data.boundary || 'Applicable law pending jurisdiction/source confirmation.']),
+      caseSupport: _legalGuardList(data.case_support || data.cases || data.source_ids, sources.length ? sources : ['Case support not yet attached.']),
+      risks: _legalGuardList(data.risks || data.risk_factors, [data.can_send_externally === false ? 'Do not send externally before lawyer approval.' : 'Confirm legal position before relying externally.']),
+      openQuestions: missing.length ? missing : ['What source documents should counsel rely on?', 'Is jurisdiction and client objective confirmed?'],
+      nextSteps: _legalGuardList(data.next_steps || data.recommendations, ['Lawyer reviews analysis', 'Attach evidence receipt', 'Approve or escalate before export'])
+    },
+    raw: data
+  };
+}
+
+function _legalGuardSafetyBadgeHtml(data) {
+  const result = _legalGuardNormalizeResult(data || {});
+  return `<span class="lg-risk-badge ${_legalGuardRiskClass(result.risk)}">${_legalGuardEsc(result.risk)}</span>`;
+}
+
+function _legalGuardRiskClass(risk) {
+  const r = String(risk || '').toLowerCase();
+  if (r === 'green') return 'risk-green';
+  if (r === 'red') return 'risk-red';
+  return 'risk-amber';
+}
+
+function _legalGuardMatterIdForSegment(seg, result) {
+  if (seg.dataset.lgMatterId) return seg.dataset.lgMatterId;
+  const id = result.id;
+  result.id = id;
+  _legalGuardMatters.set(id, result);
+  seg.dataset.lgMatterId = id;
+  return id;
+}
+
+/**
+ * Build the premium structured LegalGuard chat card.
+ * @param {object} result normalized LegalGuard result
+ * @returns {string}
+ */
+function _legalGuardStructuredCardHtml(result) {
+  const riskClass = _legalGuardRiskClass(result.risk);
+  const findings = (result.keyFindings || []).slice(0,3).map(f => `<li>${_legalGuardEsc(f)}</li>`).join('');
+  return `<article class="lg-matter-card ${riskClass}">
+    <div class="lg-card-kicker">LegalGuard Review</div>
+    <div class="lg-card-head">
+      <div>
+        <h3>${_legalGuardEsc(result.title)}</h3>
+        <p>${_legalGuardEsc(result.topic)}</p>
+      </div>
+      <span class="lg-risk-badge ${riskClass}">${_legalGuardEsc(result.risk)}</span>
+    </div>
+    <div class="lg-card-grid">
+      <div><span>Lawyer review</span><strong>${_legalGuardEsc(result.reviewStatus)}</strong></div>
+      <div><span>Sources / evidence</span><strong>${_legalGuardEsc(result.sourceStatus)}</strong></div>
+      <div><span>Safety / escalation</span><strong>${_legalGuardEsc(result.safetyReason)}</strong></div>
+    </div>
+    <div class="lg-card-findings"><span>Key findings</span><ul>${findings || '<li>Structured legal analysis ready for review.</li>'}</ul></div>
+    <button type="button" class="lg-open-workspace-btn" onclick="openLegalGuardMatterWorkspace('${_legalGuardEsc(result.id)}')">Open Matter Workspace</button>
+  </article>`;
+}
+
+function _legalGuardAnalysisSection(title, items) {
+  const list = (items || []).map(item => `<li>${_legalGuardEsc(item)}</li>`).join('');
+  return `<section class="lg-analysis-section"><h4>${_legalGuardEsc(title)}</h4><ul>${list || '<li>Pending.</li>'}</ul></section>`;
+}
+
+function _legalGuardRenderWorkspace(result) {
+  const titleEl = $('legalGuardMatterTitle');
+  const body = $('legalGuardMatterBody');
+  if (!body) return;
+  if (titleEl) titleEl.textContent = result ? result.title : 'LegalGuard Matter Workspace';
+  if (!result) {
+    body.innerHTML = '<div class="main-view-empty"><div class="main-view-empty-title">No LegalGuard matter selected</div><div class="main-view-empty-sub">Open a matter from a LegalGuard chat card to review sources, analysis, and governance controls.</div></div>';
+    return;
+  }
+  const riskClass = _legalGuardRiskClass(result.risk);
+  body.innerHTML = `<div class="lg-workspace-shell">
+    <aside class="lg-workspace-pane lg-left-pane">
+      <div class="lg-matter-context">
+        <div class="lg-pane-title">Matter context</div>
+        <strong>${_legalGuardEsc(result.title)}</strong>
+        <p>${_legalGuardEsc(result.topic)}</p>
+      </div>
+      <div class="lg-pane-title">Documents</div>
+      <div class="lg-placeholder-card">Document register placeholder</div>
+      <div class="lg-pane-title">Sources</div>
+      <div class="lg-source-list">${(result.sources || []).map((s,i)=>`<div class="lg-source-item"><span>S${i+1}</span><strong>${_legalGuardEsc(s)}</strong><small>Evidence link placeholder</small></div>`).join('')}</div>
+      <div class="lg-pane-title">Evidence items</div>
+      <div class="lg-placeholder-card">${_legalGuardEsc(result.evidenceReceipt)}</div>
+      <div class="lg-pane-title">Matter timeline</div>
+      <ol class="lg-timeline">${(result.timeline || []).map(t=>`<li>${_legalGuardEsc(t)}</li>`).join('')}</ol>
+      <div class="lg-disabled-nav"><span>Dashboard</span><span>Client portal</span><span>Policy console</span><span>Evidence center</span></div>
+    </aside>
+    <section class="lg-workspace-pane lg-center-pane" role="region" aria-label="Structured legal analysis">
+      <div class="lg-workspace-hero">
+        <div><span>Structured legal analysis</span><h2>${_legalGuardEsc(result.title)}</h2><p>${_legalGuardEsc(result.topic)}</p></div>
+        <span class="lg-risk-badge ${riskClass}">${_legalGuardEsc(result.risk)}</span>
+      </div>
+      <div class="lg-analysis-grid">
+        ${_legalGuardAnalysisSection('Facts', result.analysis.facts)}
+        ${_legalGuardAnalysisSection('Issues', result.analysis.issues)}
+        ${_legalGuardAnalysisSection('Applicable Law', result.analysis.applicableLaw)}
+        ${_legalGuardAnalysisSection('Case Support', result.analysis.caseSupport)}
+        ${_legalGuardAnalysisSection('Risks', result.analysis.risks)}
+        ${_legalGuardAnalysisSection('Open Questions', result.analysis.openQuestions)}
+        ${_legalGuardAnalysisSection('Next Steps', result.analysis.nextSteps)}
+      </div>
+    </section>
+    <aside class="lg-workspace-pane lg-right-pane">
+      <div class="lg-governance-card"><span>Risk badge</span><strong class="${riskClass}">${_legalGuardEsc(result.risk)}</strong></div>
+      <div class="lg-governance-card"><span>Policy / safety</span><strong>${_legalGuardEsc(result.policyStatus)}</strong></div>
+      <div class="lg-governance-card"><span>Lawyer approval gate</span><strong>${_legalGuardEsc(result.approvalStatus)}</strong><button disabled>Approve after review</button></div>
+      <div class="lg-governance-card"><span>Escalation reason</span><strong>${_legalGuardEsc(result.safetyReason)}</strong></div>
+      <div class="lg-governance-card"><span>Evidence receipt</span><strong>${_legalGuardEsc(result.evidenceReceipt)}</strong><button disabled>Generate receipt</button></div>
+      <div class="lg-governance-card"><span>Replay / export</span><strong>${_legalGuardEsc(result.replayExport)}</strong><button disabled>Export review packet</button></div>
+    </aside>
+  </div>`;
+}
+
+function openLegalGuardMatterWorkspace(matterId) {
+  const result = _legalGuardMatters.get(matterId) || _legalGuardMatters.get(_legalGuardActiveMatterId) || null;
+  _legalGuardActiveMatterId = result ? result.id : matterId;
+  _legalGuardRenderWorkspace(result);
+  if (typeof switchPanel === 'function') switchPanel('legalguard');
+}
+
+/**
+ * Post-processor: replaces LegalGuard JSON output with the normalized product
+ * card and registers the same data for the Matter Workspace view.
+ * Safe to call multiple times; uses data-lg-processed guard.
+ * @param {HTMLElement|null} container
+ */
+function _injectLegalGuardSafetyBadges(container) {
+  const root = container || document.getElementById('msgInner');
+  if (!root) return;
+  const segs = root.querySelectorAll(
+    '.assistant-segment[data-raw-text]:not([data-lg-processed])'
+  );
+  segs.forEach(seg => {
+    const rawText = seg.dataset.rawText || '';
+    const data = _legalGuardParseSafety(rawText);
+    if (!data) return;
+    seg.dataset.lgProcessed = '1';
+    const result = _legalGuardNormalizeResult(data);
+    result.id = _legalGuardMatterIdForSegment(seg, result);
+    const msgBody = seg.querySelector('.msg-body');
+    if (msgBody) msgBody.innerHTML = _legalGuardStructuredCardHtml(result);
+    else seg.insertAdjacentHTML('afterbegin', _legalGuardStructuredCardHtml(result));
+  });
+}
+
 function postProcessRenderedMessages(container) {
   highlightCode(container);
   addCopyButtons(container);
@@ -6428,6 +6723,7 @@ function postProcessRenderedMessages(container) {
   renderMermaidBlocks(container);
   renderKatexBlocks(container);
   initTreeViews(container);
+  _injectLegalGuardSafetyBadges(container);
 }
 
 function highlightCode(container) {

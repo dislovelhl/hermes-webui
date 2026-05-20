@@ -420,6 +420,45 @@ function closeOtherLiveStreams(activeSid){
   }
 }
 
+function _liveStreamIsOpen(sessionId, streamId){
+  const live=LIVE_STREAMS[sessionId];
+  if(!live||live.streamId!==streamId||!live.source)return false;
+  return typeof EventSource==='undefined'||live.source.readyState!==EventSource.CLOSED;
+}
+
+function ensureActiveSessionStreamAttached(options={}){
+  const session=S.session||{};
+  const activeSid=session.session_id;
+  const streamId=session.active_stream_id||S.activeStreamId||null;
+  if(!activeSid||!streamId)return false;
+  if(_liveStreamIsOpen(activeSid,streamId))return true;
+  if(!INFLIGHT[activeSid]){
+    INFLIGHT[activeSid]={messages:[...S.messages],uploaded:[],toolCalls:Array.isArray(S.toolCalls)?[...S.toolCalls]:[]};
+  }
+  S.activeStreamId=streamId;
+  S.busy=true;
+  if(typeof updateSendBtn==='function')updateSendBtn();
+  if(options.reason==='auto'&&typeof setComposerStatus==='function')setComposerStatus('Reconnecting stream...');
+  attachLiveStream(activeSid,streamId,session.pending_attachments||[],{reconnecting:true});
+  return true;
+}
+
+let _activeStreamAutoAttachTimer=null;
+function startActiveStreamAutoAttach(){
+  if(_activeStreamAutoAttachTimer)return;
+  _activeStreamAutoAttachTimer=setInterval(()=>{
+    if(document.visibilityState!=='visible')return;
+    if(S.session&&(S.session.active_stream_id||S.activeStreamId))ensureActiveSessionStreamAttached({reason:'auto'});
+  },5000);
+}
+function _reattachActiveStreamOnReturn(){
+  if(document.visibilityState==='visible')ensureActiveSessionStreamAttached({reason:'return'});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startActiveStreamAutoAttach);
+else startActiveStreamAutoAttach();
+document.addEventListener('visibilitychange',_reattachActiveStreamOnReturn);
+window.addEventListener('focus',_reattachActiveStreamOnReturn);
+
 function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
   if(!activeSid||!streamId) return;
   const reconnecting=!!options.reconnecting;

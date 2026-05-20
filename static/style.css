@@ -2038,6 +2038,20 @@ body.resizing .sidebar{transition:none!important;}
 .skill-tag{background:var(--accent-bg);border:1px solid var(--accent-bg);border-radius:12px;padding:2px 8px;font-size:11px;color:var(--accent-text);display:flex;align-items:center;gap:4px;}
 .remove-tag{cursor:pointer;opacity:.6;font-size:13px;line-height:1;}
 .remove-tag:hover{opacity:1;color:var(--accent);}
+/* Skill detail metadata groups */
+.skill-meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:0 0 14px;}
+.skill-meta-group{min-width:0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface-subtle);}
+.skill-meta-label{margin-bottom:8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);}
+.skill-meta-values{display:flex;flex-wrap:wrap;gap:6px;min-width:0;}
+.skill-meta-pill{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:5px 9px;border-radius:999px;border:1px solid var(--border2);background:rgba(255,255,255,.05);color:var(--text);font-size:11px;line-height:1.45;text-transform:none;white-space:normal;overflow-wrap:anywhere;}
+.skill-meta-pill-source{background:var(--accent-bg);border-color:var(--accent-bg-strong);color:var(--accent-text);}
+.skill-meta-pill-source.external{background:rgba(56,189,248,.12);border-color:rgba(56,189,248,.24);color:var(--text);}
+.skill-meta-pill-jurisdiction{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.2);}
+.skill-meta-pill-practice-area{background:rgba(168,85,247,.09);border-color:rgba(168,85,247,.22);}
+.skill-meta-pill-category{background:var(--surface);border-color:var(--border);color:var(--muted);}
+.skill-meta-pill-id{background:var(--code-inline-bg);border-color:var(--border);color:var(--code-text);font-family:"SF Mono","Fira Code",ui-monospace,monospace;}
+.skill-meta-pill-prefix{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);}
+.skill-meta-pill-text{min-width:0;overflow-wrap:anywhere;}
 /* Skill frontmatter (collapsible metadata) */
 .skill-frontmatter{margin-bottom:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);overflow:hidden;}
 .skill-frontmatter>summary{padding:8px 12px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);cursor:pointer;user-select:none;list-style:none;}
@@ -2051,6 +2065,9 @@ body.resizing .sidebar{transition:none!important;}
 .skill-linked-section h4{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:4px;}
 .skill-linked-file{display:block;font-size:12px;padding:3px 6px;border-radius:4px;cursor:pointer;color:var(--blue);text-decoration:none;}
 .skill-linked-file:hover{background:var(--hover-bg);}
+@media(max-width:640px){
+  .skill-meta-grid{grid-template-columns:1fr;}
+}
 .tool-card-row{margin:0;padding:1px 0;}
 .tool-call-group{margin:4px 0 4px var(--msg-rail);max-width:var(--msg-max);border-left:1px solid var(--border-subtle);}
 .tool-call-group-summary{width:100%;display:flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);border:0;background:transparent;color:var(--muted);cursor:pointer;text-align:left;font:inherit;font-size:var(--font-size-xs);line-height:1.4;border-radius:var(--radius-card);}
@@ -2523,8 +2540,9 @@ main.main > #mainKanban,
 main.main > #mainWorkspaces,
 main.main > #mainProfiles,
 main.main > #mainInsights,
-main.main > #mainLogs{display:none;}
-main.main:not(.showing-settings):not(.showing-skills):not(.showing-memory):not(.showing-tasks):not(.showing-kanban):not(.showing-workspaces):not(.showing-profiles):not(.showing-insights):not(.showing-logs) > #mainChat{display:flex;}
+main.main > #mainLogs,
+main.main > #mainLegalguard{display:none;}
+main.main:not(.showing-settings):not(.showing-skills):not(.showing-memory):not(.showing-tasks):not(.showing-kanban):not(.showing-workspaces):not(.showing-profiles):not(.showing-insights):not(.showing-logs):not(.showing-legalguard) > #mainChat{display:flex;}
 main.main.showing-settings > #mainSettings{display:flex;overflow-y:auto;}
 main.main.showing-skills > #mainSkills{display:flex;}
 main.main.showing-memory > #mainMemory{display:flex;}
@@ -2533,6 +2551,7 @@ main.main.showing-kanban > #mainKanban{display:flex;overflow-y:auto;}
 main.main.showing-workspaces > #mainWorkspaces{display:flex;}
 main.main.showing-profiles > #mainProfiles{display:flex;}
 main.main.showing-logs > #mainLogs{display:flex;}
+main.main.showing-legalguard > #mainLegalguard{display:flex;}
 #mainSettings{overflow-y:auto;}
 
 /* Sidebar menu (lives in the left sidebar under the cog panel) */
@@ -4166,3 +4185,117 @@ main.main.showing-logs > #mainLogs{display:flex;}
   text-align:left;
   unicode-bidi:isolate;
 }
+
+html[data-user-access="restricted"] [data-panel="settings"],
+html[data-user-access="restricted"] [data-panel="workspaces"],
+html[data-user-access="restricted"] [data-panel="profiles"],
+html[data-user-access="restricted"] [data-panel="tasks"],
+html[data-user-access="restricted"] [data-panel="kanban"],
+html[data-user-access="restricted"] #panelSettings,
+html[data-user-access="restricted"] #panelWorkspaces,
+html[data-user-access="restricted"] #panelProfiles,
+html[data-user-access="restricted"] #panelTasks,
+html[data-user-access="restricted"] #panelKanban,
+html[data-user-access="restricted"] #mainSettings,
+html[data-user-access="restricted"] #mainWorkspaces,
+html[data-user-access="restricted"] #mainProfiles,
+html[data-user-access="restricted"] #mainTasks,
+html[data-user-access="restricted"] #mainKanban,
+html[data-user-access="restricted"] #updateBanner,
+html[data-user-access="restricted"] .rightpanel,
+html[data-user-access="restricted"] .workspace-panel-edge-toggle,
+html[data-user-access="restricted"] .session-actions,
+html[data-user-access="restricted"] .session-actions-trigger,
+html[data-user-access="restricted"] .session-select-toggle,
+html[data-user-access="restricted"] .batch-action-bar,
+html[data-user-access="restricted"] #composerWorkspaceGroup,
+html[data-user-access="restricted"] #profileChipWrap,
+html[data-user-access="restricted"] .composer-model-wrap,
+html[data-user-access="restricted"] #composerReasoningWrap,
+html[data-user-access="restricted"] #composerToolsetsWrap,
+html[data-user-access="restricted"] #composerMobileConfigBtn,
+html[data-user-access="restricted"] #composerMobileConfigPanel,
+html[data-user-access="restricted"] #providerQuotaChip,
+html[data-user-access="restricted"] #approvalCard,
+html[data-user-access="restricted"] #composerTerminalPanel,
+html[data-user-access="restricted"] #composerTerminalDock,
+html[data-user-access="restricted"] #onboardingModal,
+html[data-user-access="restricted"] #btnEditFile,
+html[data-user-access="restricted"] #btnNewFile,
+html[data-user-access="restricted"] #btnNewFolder,
+html[data-user-access="restricted"] #btnWorkspacePrefs,
+html[data-user-access="restricted"] #btnEditSkillDetail,
+html[data-user-access="restricted"] #btnDeleteSkillDetail,
+html[data-user-access="restricted"] #btnCancelSkillDetail,
+html[data-user-access="restricted"] #btnSaveSkillDetail,
+html[data-user-access="restricted"] #btnEditMemoryDetail,
+html[data-user-access="restricted"] #btnCancelMemoryDetail,
+html[data-user-access="restricted"] #btnSaveMemoryDetail,
+html[data-user-access="restricted"] #btnRunTaskDetail,
+html[data-user-access="restricted"] #btnPauseTaskDetail,
+html[data-user-access="restricted"] #btnResumeTaskDetail,
+html[data-user-access="restricted"] #btnDuplicateTaskDetail,
+html[data-user-access="restricted"] #btnEditTaskDetail,
+html[data-user-access="restricted"] #btnDeleteTaskDetail,
+html[data-user-access="restricted"] #btnCancelTaskDetail,
+html[data-user-access="restricted"] #btnSaveTaskDetail,
+html[data-user-access="restricted"] #btnActivateWorkspaceDetail,
+html[data-user-access="restricted"] #btnEditWorkspaceDetail,
+html[data-user-access="restricted"] #btnDeleteWorkspaceDetail,
+html[data-user-access="restricted"] #btnCancelWorkspaceDetail,
+html[data-user-access="restricted"] #btnSaveWorkspaceDetail,
+html[data-user-access="restricted"] #btnDeleteProfileDetail,
+html[data-user-access="restricted"] #btnCancelProfileDetail,
+html[data-user-access="restricted"] #btnSaveProfileDetail,
+html[data-user-access="restricted"] button[onclick="openSkillCreate()"],
+html[data-user-access="restricted"] button[onclick="openWorkspaceCreate()"]{
+  display:none!important;
+}
+
+/* ============================================================
+   LegalGuard Matter Workspace: premium card + cockpit
+   ============================================================ */
+.lg-matter-card{position:relative;margin:4px 0 8px;padding:16px;border:1px solid var(--border-subtle);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.055),rgba(255,255,255,.018));box-shadow:0 18px 45px rgba(0,0,0,.12);overflow:hidden;}
+.lg-matter-card:before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,#f59e0b,#38bdf8);opacity:.9;}
+.lg-card-kicker{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin-bottom:8px;}
+.lg-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px;}
+.lg-card-head h3{margin:0;color:var(--text);font-size:18px;letter-spacing:-.02em;}
+.lg-card-head p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.5;}
+.lg-risk-badge{display:inline-flex;align-items:center;justify-content:center;min-width:64px;padding:6px 10px;border-radius:999px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;border:1px solid currentColor;}
+.lg-risk-badge.risk-green,.lg-governance-card strong.risk-green{color:#22c55e;background:rgba(34,197,94,.12);}
+.lg-risk-badge.risk-amber,.lg-governance-card strong.risk-amber{color:#f59e0b;background:rgba(245,158,11,.13);}
+.lg-risk-badge.risk-red,.lg-governance-card strong.risk-red{color:#ef4444;background:rgba(239,68,68,.13);}
+.lg-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px;}
+.lg-card-grid>div,.lg-card-findings{border:1px solid var(--border-subtle);border-radius:12px;background:var(--surface-subtle);padding:10px;}
+.lg-card-grid span,.lg-card-findings span,.lg-governance-card span,.lg-pane-title,.lg-workspace-hero span{display:block;color:var(--muted);font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.09em;margin-bottom:5px;}
+.lg-card-grid strong{display:block;color:var(--text);font-size:12px;line-height:1.45;}
+.lg-card-findings ul,.lg-analysis-section ul{margin:0;padding-left:18px;color:var(--text);font-size:13px;line-height:1.55;}
+.lg-open-workspace-btn{margin-top:12px;width:100%;border:1px solid rgba(59,130,246,.38);border-radius:12px;background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(14,165,233,.12));color:var(--text);font-weight:700;padding:10px 12px;cursor:pointer;}
+.lg-open-workspace-btn:hover{border-color:rgba(96,165,250,.7);background:linear-gradient(135deg,rgba(37,99,235,.28),rgba(14,165,233,.18));}
+#mainLegalguard .main-view-body{padding:16px;overflow:auto;}
+.lg-workspace-shell{display:grid;grid-template-columns:minmax(210px,.75fr) minmax(360px,1.5fr) minmax(240px,.85fr);gap:12px;min-height:100%;}
+.lg-workspace-pane{border:1px solid var(--border-subtle);border-radius:18px;background:var(--surface);padding:14px;min-width:0;box-shadow:0 18px 45px rgba(0,0,0,.10);}
+.lg-left-pane,.lg-right-pane{display:flex;flex-direction:column;gap:12px;}
+.lg-center-pane{display:block;}
+.lg-matter-context,.lg-placeholder-card{border:1px solid var(--border-subtle);border-radius:12px;padding:10px;background:var(--surface-subtle);}
+.lg-matter-context strong{display:block;color:var(--text);font-size:13px;line-height:1.35;margin-bottom:4px;}
+.lg-matter-context p{margin:0;color:var(--muted);font-size:12px;line-height:1.45;}
+.lg-placeholder-card{color:var(--muted);font-size:12px;line-height:1.45;border-style:dashed;}
+.lg-source-list{display:flex;flex-direction:column;gap:8px;}
+.lg-source-item{border:1px solid var(--border-subtle);border-radius:12px;padding:10px;background:var(--surface-subtle);}
+.lg-source-item span{display:inline-flex;font-size:10px;font-weight:800;color:var(--blue);margin-bottom:5px;}
+.lg-source-item strong{display:block;color:var(--text);font-size:12px;line-height:1.4;}
+.lg-source-item small{display:block;color:var(--muted);font-size:11px;margin-top:4px;}
+.lg-timeline{margin:0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.55;}
+.lg-disabled-nav{display:grid;gap:6px;margin-top:auto;}
+.lg-disabled-nav span{padding:8px 10px;border:1px dashed var(--border-subtle);border-radius:10px;color:var(--muted);font-size:12px;opacity:.62;}
+.lg-workspace-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px;border:1px solid var(--border-subtle);border-radius:16px;background:linear-gradient(145deg,rgba(59,130,246,.12),rgba(245,158,11,.08));margin-bottom:12px;}
+.lg-workspace-hero h2{margin:0;color:var(--text);font-size:22px;letter-spacing:-.03em;}
+.lg-workspace-hero p{margin:6px 0 0;color:var(--muted);font-size:13px;}
+.lg-analysis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.lg-analysis-section{border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface-subtle);padding:12px;}
+.lg-analysis-section h4{margin:0 0 8px;color:var(--text);font-size:13px;}
+.lg-governance-card{border:1px solid var(--border-subtle);border-radius:14px;background:var(--surface-subtle);padding:12px;}
+.lg-governance-card strong{display:block;color:var(--text);font-size:12px;line-height:1.45;margin-bottom:8px;}
+.lg-governance-card button{width:100%;border:1px dashed var(--border);border-radius:10px;background:transparent;color:var(--muted);padding:8px;font-size:12px;}
+@media(max-width:1100px){.lg-workspace-shell{grid-template-columns:1fr;}.lg-analysis-grid,.lg-card-grid{grid-template-columns:1fr;}}

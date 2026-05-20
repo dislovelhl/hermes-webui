@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "commit_sha": "a27f8c8c2404f82bc3211c49c527b48d53964eb0",
-  "captured_at_utc": "2026-05-18T10:42:20.387999+00:00",
+  "captured_at_utc": "2026-05-18T10:44:22.777407+00:00",
   "topology": {
     "compose_file": "docker-compose.yml",
     "override_file": "tests/baseline/docker/compose.baseline.override.yml",
@@ -22,21 +22,17 @@
   "results": {
     "ttfb": {
       "workload": "ttfb",
-      "turns": 80,
-      "warmup": 20,
-      "samples_collected": 9,
-      "samples_failed": 69,
-      "p50_ms": 6.796646,
-      "p95_ms": 11.089426,
-      "p99_ms": 11.089426,
-      "mean_ms": 7.16272,
+      "turns": 40,
+      "warmup": 5,
+      "samples_collected": 15,
+      "samples_failed": 22,
+      "p50_ms": 6.889474,
+      "p95_ms": 8.445633,
+      "p99_ms": 8.976455,
+      "mean_ms": 7.1777549333333335,
       "first_5_failures": [
         {
-          "turn": 1,
-          "error": "TimeoutError('timed out')"
-        },
-        {
-          "turn": 2,
+          "turn": 0,
           "error": "TimeoutError('timed out')"
         },
         {
@@ -44,11 +40,15 @@
           "error": "TimeoutError('timed out')"
         },
         {
-          "turn": 4,
+          "turn": 5,
           "error": "TimeoutError('timed out')"
         },
         {
-          "turn": 5,
+          "turn": 7,
+          "error": "TimeoutError('timed out')"
+        },
+        {
+          "turn": 9,
           "error": "TimeoutError('timed out')"
         }
       ]

@@ -15,7 +15,7 @@ def test_skill_detail_api_error_renders_in_detail_pane():
 
 def test_skill_detail_no_longer_silently_falls_back_on_error_payload():
     success_guard = PANELS_JS.index("data.success === false || data.error")
-    render_detail = PANELS_JS.index("_renderSkillDetail(name, data.content || ''")
+    render_detail = PANELS_JS.index("_renderSkillDetail(_currentSkillDetail, data.content || ''")
     assert success_guard < render_detail
 
 

@@ -1,4 +1,5 @@
 let _currentPanel = 'chat';
+const RESTRICTED_USER_PANELS = new Set(['settings','workspaces','profiles','tasks','kanban']);
 let _renamingAppTitlebar = false;  // guard against re-entrant rename
 let _kanbanBoard = null;
 let _kanbanLatestEventId = 0;
@@ -182,7 +183,10 @@ function _consumeSettingsTargetPanel(fallback = 'chat') {
 }
 
 async function switchPanel(name, opts = {}) {
-  const nextPanel = name || 'chat';
+  let nextPanel = name || 'chat';
+  if (typeof isRestrictedUserAccess === 'function' && isRestrictedUserAccess() && RESTRICTED_USER_PANELS.has(nextPanel)) {
+    nextPanel = 'chat';
+  }
   const prevPanel = _currentPanel;
   // ── Desktop sidebar collapse toggle (rail-click only) ──
   // If the click came from a rail icon AND we're on desktop, the rail icon
@@ -213,18 +217,20 @@ async function switchPanel(name, opts = {}) {
   }
   _currentPanel = nextPanel;
   // Update nav tabs (rail + mobile sidebar-nav share data-panel)
-  document.querySelectorAll('[data-panel]').forEach(t => t.classList.toggle('active', t.dataset.panel === nextPanel));
+  const navPanel = nextPanel === 'legalguard' ? 'chat' : nextPanel;
+  document.querySelectorAll('[data-panel]').forEach(t => t.classList.toggle('active', t.dataset.panel === navPanel));
   // Refresh aria-expanded on the newly-active rail button to mirror sidebar state.
   if (typeof _syncSidebarAria === 'function') _syncSidebarAria();
   // Update panel views
   document.querySelectorAll('.panel-view').forEach(p => p.classList.remove('active'));
-  const panelEl = $('panel' + nextPanel.charAt(0).toUpperCase() + nextPanel.slice(1));
+  const panelName = nextPanel === 'legalguard' ? 'chat' : nextPanel;
+  const panelEl = $('panel' + panelName.charAt(0).toUpperCase() + panelName.slice(1));
   if (panelEl) panelEl.classList.add('active');
   // Update main content view. Each entry in MAIN_VIEW_PANELS gets a matching
   // showing-<name> class on <main>; no class means chat (the default).
   const mainEl = document.querySelector('main.main');
   if (mainEl) {
-    ['settings','skills','memory','tasks','kanban','workspaces','profiles','insights','logs'].forEach(p => {
+    ['settings','skills','memory','tasks','kanban','workspaces','profiles','insights','logs','legalguard'].forEach(p => {
       mainEl.classList.toggle('showing-' + p, nextPanel === p);
     });
   }
@@ -3279,6 +3285,20 @@ function filterSkills() {
   if (_skillsData) renderSkills(_skillsData);
 }
 
+function _skillSummaryByName(name) {
+  const rawName = String(name || '');
+  if (Array.isArray(_skillsData)) {
+    const match = _skillsData.find(x => x && x.name === rawName);
+    if (match) return match;
+  }
+  return { name: rawName };
+}
+
+function _normalizeSkillSummary(skill) {
+  if (skill && typeof skill === 'object' && !Array.isArray(skill)) return skill;
+  return _skillSummaryByName(skill);
+}
+
 // Currently selected skill detail — kept across panel switches so re-entering
 // the Skills view shows the last-viewed skill.
 let _currentSkillDetail = null; // { name, category, content }
@@ -3293,15 +3313,66 @@ function _stripYamlFrontmatter(content) {
   return { frontmatter: m[1], body: content.slice(m[0].length) };
 }
 
-function _renderSkillDetail(name, content, linkedFiles) {
+function _renderSkillDetail(skill, content, linkedFiles) {
+  const summary = _normalizeSkillSummary(skill);
   const title = $('skillDetailTitle');
   const body = $('skillDetailBody');
   const empty = $('skillDetailEmpty');
   const editBtn = $('btnEditSkillDetail');
   const delBtn = $('btnDeleteSkillDetail');
-  if (title) title.textContent = name;
+  const skillName = summary.name || '';
+  const skillLabel = summary.title || skillName;
+  if (title) title.textContent = skillLabel;
   const { frontmatter, body: markdownBody } = _stripYamlFrontmatter(content);
   let html = '';
+  const practiceArea = String(summary.practice_area || '').trim();
+  const categoryTag = String(summary.category || '').trim();
+  const metaGroups = [];
+  function pushMetaGroup(label, values) {
+    const renderedValues = (values || [])
+      .filter(value => value && String(value.text || '').trim())
+      .map(value => {
+        const classes = ['skill-meta-pill', value.className].filter(Boolean).join(' ');
+        const prefix = value.prefix
+          ? `<span class="skill-meta-pill-prefix">${esc(value.prefix)}</span>`
+          : '';
+        return `<span class="${classes}">${prefix}<span class="skill-meta-pill-text">${esc(value.text)}</span></span>`;
+      })
+      .join('');
+    if (!renderedValues) return;
+    metaGroups.push(
+      `<section class="skill-meta-group"><div class="skill-meta-label">${esc(label)}</div><div class="skill-meta-values">${renderedValues}</div></section>`
+    );
+  }
+  pushMetaGroup('Source', [
+    summary.source_label
+      ? {
+          text: summary.source_label,
+          className: `skill-meta-pill-source${summary.external ? ' external' : ''}`,
+        }
+      : null,
+  ]);
+  pushMetaGroup('Jurisdiction', [
+    summary.jurisdiction ? { text: summary.jurisdiction, className: 'skill-meta-pill-jurisdiction' } : null,
+  ]);
+  pushMetaGroup('Practice Area', [
+    practiceArea ? { text: practiceArea, className: 'skill-meta-pill-practice-area' } : null,
+    categoryTag && categoryTag !== practiceArea
+      ? {
+          text: categoryTag,
+          className: 'skill-meta-pill-category',
+          prefix: 'Category',
+        }
+      : null,
+  ]);
+  if (summary.title && summary.title !== skillName) {
+    pushMetaGroup('Skill ID', [
+      { text: skillName, className: 'skill-meta-pill-id' },
+    ]);
+  }
+  if (metaGroups.length) {
+    html += `<div class="skill-meta-grid">${metaGroups.join('')}</div>`;
+  }
   if (frontmatter) {
     html += `<details class="skill-frontmatter"><summary>${esc(t('skill_metadata'))}</summary><pre><code>${esc(frontmatter)}</code></pre></details>`;
   }
@@ -3313,7 +3384,7 @@ function _renderSkillDetail(name, content, linkedFiles) {
     for (const [cat, files] of categories) {
       html += `<div class="skill-linked-section"><h4>${esc(cat)}</h4>`;
       for (const f of files) {
-        html += `<a class="skill-linked-file" href="#" data-skill-name="${esc(name)}" data-skill-file="${esc(f)}">${esc(f)}</a>`;
+        html += `<a class="skill-linked-file" href="#" data-skill-name="${esc(skillName)}" data-skill-file="${esc(f)}">${esc(f)}</a>`;
       }
       html += '</div>';
     }
@@ -3362,6 +3433,7 @@ async function openSkill(name, el) {
   if (el) el.classList.add('active');
   _skillPreFormDetail = null;
   _editingSkillName = null;
+  const summary = _skillSummaryByName(name);
   try {
     const data = await api(`/api/skills/content?name=${encodeURIComponent(name)}`);
     if (data && (data.success === false || data.error)) {
@@ -3370,8 +3442,8 @@ async function openSkill(name, el) {
       setStatus(t('skill_load_failed') + message);
       return;
     }
-    _currentSkillDetail = { name, content: data.content || '', linked_files: data.linked_files || {} };
-    _renderSkillDetail(name, data.content || '', data.linked_files || {});
+    _currentSkillDetail = { ...summary, name, content: data.content || '', linked_files: data.linked_files || {} };
+    _renderSkillDetail(_currentSkillDetail, data.content || '', data.linked_files || {});
   } catch(e) { setStatus(t('skill_load_failed') + e.message); }
 }
 
@@ -3404,7 +3476,7 @@ async function openSkillFile(skillName, filePath) {
       a.addEventListener('click', e => {
         e.preventDefault();
         if (_currentSkillDetail && _currentSkillDetail.name === a.dataset.skillName) {
-          _renderSkillDetail(_currentSkillDetail.name, _currentSkillDetail.content, _currentSkillDetail.linked_files);
+          _renderSkillDetail(_currentSkillDetail, _currentSkillDetail.content, _currentSkillDetail.linked_files);
         } else {
           openSkill(a.dataset.skillName, null);
         }
@@ -3476,7 +3548,7 @@ function cancelSkillForm() {
     const snap = _skillPreFormDetail;
     _skillPreFormDetail = null;
     _currentSkillDetail = snap;
-    _renderSkillDetail(snap.name, snap.content || '', snap.linked_files || {});
+    _renderSkillDetail(snap, snap.content || '', snap.linked_files || {});
     return;
   }
   // Revert to empty state
@@ -5616,7 +5688,7 @@ async function loadSettingsPanel(){
     // Bot name — debounced autosave (text input)
     const botNameField=$('settingsBotName');
     if(botNameField){
-      botNameField.value=settings.bot_name||'Hermes';
+      botNameField.value=settings.bot_name||'ACGS Legalguard';
       let botNameTimer=null;
       botNameField.addEventListener('input',()=>{
         if(botNameTimer) clearTimeout(botNameTimer);
@@ -6292,7 +6364,7 @@ function _applySavedSettingsUi(saved, body, opts){
   window._sidebarDensity=sidebarDensity==='detailed'?'detailed':'compact';
   window._busyInputMode=body.busy_input_mode||'queue';
   window._sessionEndlessScrollEnabled=!!body.session_endless_scroll;
-  window._botName=body.bot_name||'Hermes';
+  window._botName=body.bot_name||'ACGS Legalguard';
   if(typeof applyBotName==='function') applyBotName();
   if(typeof setLocale==='function') setLocale(language);
   if(typeof applyLocaleToDOM==='function') applyLocaleToDOM();
@@ -6369,6 +6441,10 @@ async function checkUpdatesNow(){
 }
 
 async function saveSettings(andClose){
+  if(typeof isRestrictedUserAccess==='function'&&isRestrictedUserAccess()){
+    showToast('Configuration changes are disabled for users');
+    return;
+  }
   const model=($('settingsModel')||{}).value;
   const modelChanged=(model||'')!==(_settingsHermesDefaultModelOnOpen||'');
   const sendKey=($('settingsSendKey')||{}).value;
@@ -6411,7 +6487,7 @@ async function saveSettings(andClose){
   body.busy_input_mode=busyInputMode;
   body.auto_title_refresh_every=(($('settingsAutoTitleRefresh')||{}).value||'0');
   const botName=(($('settingsBotName')||{}).value||'').trim();
-  body.bot_name=botName||'Hermes';
+  body.bot_name=botName||'ACGS Legalguard';
   // Password: only act if the field has content; blank = leave auth unchanged
   if(pw && pw.trim()){
     try{

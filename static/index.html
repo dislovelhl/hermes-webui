@@ -795,6 +795,23 @@
         <div class="main-view-empty-sub" data-i18n="profiles_empty_sub">Pick an agent profile from the sidebar to view and edit its settings, or create a new one.</div>
       </div>
     </div>
+    <div id="mainLegalguard" class="main-view">
+      <div class="main-view-header">
+        <div>
+          <div class="main-view-title" id="legalGuardMatterTitle">LegalGuard Matter Workspace</div>
+          <div class="logs-status">Lawyer-controlled legal review cockpit</div>
+        </div>
+        <div class="main-view-actions">
+          <button type="button" class="panel-head-btn has-tooltip has-tooltip--bottom" data-tooltip="Back to chat" aria-label="Back to chat" onclick="switchPanel('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="main-view-body" id="legalGuardMatterBody">
+        <div class="main-view-empty">
+          <div class="main-view-empty-title">No LegalGuard matter selected</div>
+          <div class="main-view-empty-sub">Open a matter from a LegalGuard chat card to review sources, analysis, and governance controls.</div>
+        </div>
+      </div>
+    </div>
     <div id="mainInsights" class="main-view">
       <div class="main-view-header">
         <div class="main-view-title" data-i18n="insights_title">Usage Analytics</div>
@@ -1113,8 +1130,8 @@
             </div>
             <div class="settings-field">
               <label for="settingsBotName" data-i18n="settings_label_bot_name">Assistant Name</label>
-              <div style="font-size:11px;color:var(--muted);margin-bottom:6px" data-i18n="settings_desc_bot_name">Display name for the assistant throughout the UI. Defaults to Hermes.</div>
-              <input type="text" id="settingsBotName" placeholder="Hermes" maxlength="64" style="width:100%;padding:8px;background:var(--code-bg);color:var(--text);border:1px solid var(--border2);border-radius:6px;font-size:13px">
+              <div style="font-size:11px;color:var(--muted);margin-bottom:6px" data-i18n="settings_desc_bot_name">Display name for the assistant throughout the UI. Defaults to ACGS Legalguard.</div>
+              <input type="text" id="settingsBotName" placeholder="ACGS Legalguard" maxlength="64" style="width:100%;padding:8px;background:var(--code-bg);color:var(--text);border:1px solid var(--border2);border-radius:6px;font-size:13px">
             </div>
             <button class="sm-btn" onclick="saveSettings()" style="margin-top:12px;width:100%;padding:8px;font-weight:600" data-i18n="settings_save_btn">Save Settings</button>
             <div id="settingsPreferencesAutosaveStatus" class="settings-autosave-status" aria-live="polite"></div>
